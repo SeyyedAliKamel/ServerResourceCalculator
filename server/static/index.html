@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ServerResourceCalculator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="6" rx="2"></rect>
+          <rect x="3" y="14" width="18" height="6" rx="2"></rect>
+          <circle cx="7" cy="7" r="1" fill="currentColor"></circle>
+          <circle cx="7" cy="17" r="1" fill="currentColor"></circle>
+          <path d="M11 7h6M11 17h6"></path>
+        </svg>
+      </div>
+      <div>
+        <h1 id="app-title">ServerResourceCalculator</h1>
+        <p id="app-subtitle" class="subtitle"></p>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <button type="button" id="theme-toggle" class="icon-btn" title="Toggle Dark / Light theme" aria-label="Toggle theme">🌙</button>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" id="lang-en" class="lang-btn active" data-lang="en">English</button>
+        <button type="button" id="lang-fa" class="lang-btn" data-lang="fa">فارسی</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar card">
+      <div class="section-heading">
+        <span class="section-dot"></span>
+        <h2 id="lbl-server-config">Server-Level Settings</h2>
+      </div>
+
+      <div class="field">
+        <label for="platform" id="lbl-platform">Target Platform</label>
+        <select id="platform"></select>
+      </div>
+
+      <div class="field">
+        <div class="range-head">
+          <label for="headroom" id="lbl-headroom">Safety Headroom (%)</label>
+          <span class="pill-val" id="headroom-val">25%</span>
+        </div>
+        <input type="range" id="headroom" min="0" max="100" step="5" value="25" />
+      </div>
+
+      <div class="field">
+        <label for="ha-mode" id="lbl-ha-mode">Redundancy / High Availability</label>
+        <select id="ha-mode"></select>
+      </div>
+
+      <div class="field">
+        <div class="range-head">
+          <label for="db-repl" id="lbl-db-repl">DB Replication Factor</label>
+          <span class="pill-val" id="db-repl-val">1.0x</span>
+        </div>
+        <input type="range" id="db-repl" min="1" max="3" step="0.5" value="1" />
+      </div>
+
+      <div class="highlight-box">
+        <label class="switch-row" for="multi-project-toggle">
+          <input type="checkbox" id="multi-project-toggle" class="switch-input" />
+          <span class="switch-track" aria-hidden="true"></span>
+          <span id="lbl-multi-toggle" class="switch-label">I want to run other projects on the server</span>
+        </label>
+        <p id="lbl-multi-help" class="hint"></p>
+      </div>
+
+      <div class="field api-box">
+        <label for="gemini-key" id="lbl-gemini-key">Gemini API Key</label>
+        <input type="password" id="gemini-key" autocomplete="off" placeholder="AIza..." />
+        <small id="gemini-status" class="hint"></small>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <nav class="tabs" role="tablist">
+        <button type="button" class="tab-btn active" data-tab="calc" id="tab-btn-calc">🧮 Resource Calculator</button>
+        <button type="button" class="tab-btn" data-tab="ai" id="tab-btn-ai">✨ Ask AI (Gemini + Local RAG)</button>
+      </nav>
+
+      <!-- CALCULATOR TAB -->
+      <section id="tab-calc" class="tab-panel active">
+        <div class="card">
+          <div class="preset-bar">
+            <div class="field grow">
+              <label for="preset-select" id="lbl-load-preset">Load Built-in Preset</label>
+              <select id="preset-select"></select>
+            </div>
+            <button type="button" id="btn-apply-preset" class="btn btn-secondary">Apply Preset</button>
+          </div>
+
+          <div class="section-heading">
+            <span class="section-dot accent-cyan"></span>
+            <h3 id="lbl-project-details">Project Configuration</h3>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="project-name" id="lbl-project-name">Project Name</label>
+              <input type="text" id="project-name" value="Main Project" />
+            </div>
+
+            <div class="field">
+              <label id="lbl-scale-mode">Traffic / Scale Input Mode</label>
+              <div class="segmented-radio">
+                <label class="seg-option">
+                  <input type="radio" name="scale-mode" value="example" checked />
+                  <span id="lbl-scale-example-opt">Real-World Scale Example</span>
+                </label>
+                <label class="seg-option">
+                  <input type="radio" name="scale-mode" value="exact" />
+                  <span id="lbl-scale-exact-opt">Exact User Count</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div id="scale-example-row" class="grid-2">
+            <div class="field">
+              <label for="scale-example" id="lbl-scale-example">Project Scale Example</label>
+              <select id="scale-example"></select>
+            </div>
+            <div class="field">
+              <label for="rps-override-ex" id="lbl-rps-ex">Requests/sec (RPS) override (0 = auto)</label>
+              <input type="number" id="rps-override-ex" min="0" step="5" value="0" />
+            </div>
+          </div>
+
+          <div id="scale-exact-row" class="grid-3 hidden">
+            <div class="field">
+              <label for="daily-users" id="lbl-daily-users">Daily Active Users</label>
+              <input type="number" id="daily-users" min="0" step="500" value="5000" />
+            </div>
+            <div class="field">
+              <label for="concurrent-users" id="lbl-concurrent-users">Peak Concurrent Users</label>
+              <input type="number" id="concurrent-users" min="0" step="25" value="150" />
+            </div>
+            <div class="field">
+              <label for="rps-override-exact" id="lbl-rps-exact">Requests/sec (RPS) override (0 = auto)</label>
+              <input type="number" id="rps-override-exact" min="0" step="5" value="0" />
+            </div>
+          </div>
+
+          <!-- Separate Frontend & Backend Cards -->
+          <div class="grid-2 stack-cards">
+            <div class="subcard subcard-fe">
+              <div class="subcard-head">
+                <span class="subcard-icon">🎨</span>
+                <h4 id="lbl-frontend-section">Frontend Package</h4>
+              </div>
+              <div class="field">
+                <label for="frontend-package" id="lbl-frontend-pkg">Frontend Framework / Package</label>
+                <select id="frontend-package"></select>
+              </div>
+              <label class="check-pill">
+                <input type="checkbox" id="offload-cdn" />
+                <span id="lbl-offload-cdn">Serve static assets via CDN</span>
+              </label>
+              <label class="check-pill">
+                <input type="checkbox" id="build-spike" />
+                <span id="lbl-build-spike">Build frontend on this server</span>
+              </label>
+            </div>
+
+            <div class="subcard subcard-be">
+              <div class="subcard-head">
+                <span class="subcard-icon">⚙️</span>
+                <h4 id="lbl-backend-section">Backend Framework</h4>
+              </div>
+              <div class="field">
+                <label for="backend-framework" id="lbl-backend-fw">Backend Framework / Runtime</label>
+                <select id="backend-framework"></select>
+              </div>
+              <label class="check-pill">
+                <input type="checkbox" id="include-db" checked />
+                <span id="lbl-include-db">Include Database on this server</span>
+              </label>
+              <div class="grid-2">
+                <div class="field">
+                  <label for="db-size" id="lbl-db-size">Database Size (GB)</label>
+                  <input type="number" id="db-size" min="0" step="5" value="12" />
+                </div>
+                <div class="field">
+                  <div class="range-head">
+                    <label for="cache-hit" id="lbl-cache-hit">Cache Hit Ratio</label>
+                    <span class="pill-val" id="cache-hit-val">30%</span>
+                  </div>
+                  <input type="range" id="cache-hit" min="0" max="0.9" step="0.05" value="0.3" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- High Read/Write -->
+          <details id="details-high-io" class="accordion">
+            <summary>
+              <span class="acc-title">⚡ <span id="lbl-high-io-summary">High Read/Write (IOPS / Throughput) Workload</span></span>
+              <span id="badge-high-io" class="status-pill hidden">Active</span>
+            </summary>
+            <div class="accordion-body">
+              <label class="check-pill">
+                <input type="checkbox" id="high-io-enabled" />
+                <span id="lbl-high-io-toggle">Enable High Read/Write calculation</span>
+              </label>
+              <div class="grid-4">
+                <div class="field">
+                  <label for="target-iops" id="lbl-target-iops">Target IOPS</label>
+                  <input type="number" id="target-iops" min="0" step="1000" value="5000" />
+                </div>
+                <div class="field">
+                  <label for="target-mbps" id="lbl-target-mbps">Target Throughput (MB/s)</label>
+                  <input type="number" id="target-mbps" min="0" step="50" value="250" />
+                </div>
+                <div class="field">
+                  <label for="rw-ratio" id="lbl-rw-ratio">Read / Write Ratio</label>
+                  <select id="rw-ratio">
+                    <option value="90/10">90/10</option>
+                    <option value="80/20">80/20</option>
+                    <option value="70/30" selected>70/30</option>
+                    <option value="50/50">50/50</option>
+                    <option value="30/70">30/70</option>
+                    <option value="20/80">20/80</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="storage-tier" id="lbl-storage-tier">Preferred Storage Tier</label>
+                  <select id="storage-tier"></select>
+                </div>
+              </div>
+              <div class="field">
+                <div class="range-head">
+                  <label for="storage-repl" id="lbl-storage-repl">Storage Replication / RAID Factor</label>
+                  <span class="pill-val" id="storage-repl-val">1.0x</span>
+                </div>
+                <input type="range" id="storage-repl" min="1" max="3" step="0.5" value="1" />
+              </div>
+            </div>
+          </details>
+
+          <!-- GPU -->
+          <details id="details-gpu" class="accordion">
+            <summary>
+              <span class="acc-title">🎮 <span id="lbl-gpu-summary">GPU-Dependent Processes (AI / ML / Transcoding)</span></span>
+              <span id="badge-gpu" class="status-pill hidden">Active</span>
+            </summary>
+            <div class="accordion-body">
+              <label class="check-pill">
+                <input type="checkbox" id="gpu-enabled" />
+                <span id="lbl-gpu-toggle">Enable GPU calculation</span>
+              </label>
+              <div class="grid-4">
+                <div class="field">
+                  <label for="gpu-workload" id="lbl-gpu-workload">GPU Workload Type</label>
+                  <select id="gpu-workload"></select>
+                </div>
+                <div class="field">
+                  <label for="model-params" id="lbl-model-params">Model Size (B Params)</label>
+                  <input type="number" id="model-params" min="0.5" step="1" value="7" />
+                </div>
+                <div class="field">
+                  <label for="quantization" id="lbl-quantization">Precision / Quantization</label>
+                  <select id="quantization">
+                    <option value="int4" selected>INT4</option>
+                    <option value="int8">INT8</option>
+                    <option value="fp16">FP16</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="gpu-streams" id="lbl-gpu-streams">Concurrent Streams</label>
+                  <input type="number" id="gpu-streams" min="1" step="1" value="4" />
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <!-- Custom / AI-Imported Resources -->
+          <details id="details-custom" class="accordion">
+            <summary>
+              <span class="acc-title">🧩 <span id="lbl-custom-summary">Custom / AI-Imported Base Resources</span></span>
+            </summary>
+            <div class="accordion-body">
+              <div class="grid-3">
+                <div class="field">
+                  <label for="custom-vcpu" id="lbl-custom-vcpu">Custom Base vCPU</label>
+                  <input type="number" id="custom-vcpu" min="0" step="1" value="0" />
+                </div>
+                <div class="field">
+                  <label for="custom-ram" id="lbl-custom-ram">Custom Base RAM (GB)</label>
+                  <input type="number" id="custom-ram" min="0" step="1" value="0" />
+                </div>
+                <div class="field">
+                  <label for="custom-disk" id="lbl-custom-disk">Custom Base Disk (GB)</label>
+                  <input type="number" id="custom-disk" min="0" step="10" value="0" />
+                </div>
+                <div class="field">
+                  <label for="custom-iops" id="lbl-custom-iops">Custom IOPS</label>
+                  <input type="number" id="custom-iops" min="0" step="500" value="0" />
+                </div>
+                <div class="field">
+                  <label for="custom-bw" id="lbl-custom-bw">Custom Bandwidth (GB/mo)</label>
+                  <input type="number" id="custom-bw" min="0" step="50" value="0" />
+                </div>
+                <div class="field">
+                  <label for="custom-gpu-vram" id="lbl-custom-gpu">Custom GPU VRAM (GB)</label>
+                  <input type="number" id="custom-gpu-vram" min="0" step="4" value="0" />
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <!-- Multi-project queue controls -->
+          <div id="multi-project-panel" class="multi-panel hidden">
+            <div class="btn-row">
+              <button type="button" id="btn-add-project" class="btn btn-primary">➕ Add Project to Server</button>
+              <button type="button" id="btn-clear-projects" class="btn btn-danger">🗑️ Clear All</button>
+            </div>
+            <h4 id="lbl-added-projects">Projects on This Server (<span id="project-count">0</span>)</h4>
+            <div id="project-list" class="project-list"></div>
+          </div>
+        </div>
+
+        <!-- RESULTS -->
+        <div id="results-section" class="card results-card">
+          <div class="results-header">
+            <div>
+              <h2 id="lbl-results-header">Recommended Server Specifications</h2>
+              <p id="lbl-per-node-caption" class="hint"></p>
+            </div>
+            <div class="btn-row">
+              <button type="button" id="btn-export-md" class="btn btn-secondary">📄 Download Markdown (.md)</button>
+              <button type="button" id="btn-export-json" class="btn btn-secondary">🧾 Download JSON (.json)</button>
+            </div>
+          </div>
+
+          <div id="metrics-grid" class="metrics-grid"></div>
+          <div id="warnings-box"></div>
+
+          <!-- Visual RAM / vCPU allocation bar -->
+          <div id="share-bars" class="share-bars"></div>
+
+          <h3 id="lbl-breakdown-header">Frontend vs. Backend &amp; Subsystem Breakdown</h3>
+          <div id="breakdown-container"></div>
+          <p id="platform-overhead-line" class="hint"></p>
+
+          <h3 id="lbl-tiers-header">Suggested Cloud / VPS Tiers</h3>
+          <div id="tiers-grid" class="tiers-grid"></div>
+        </div>
+      </section>
+
+      <!-- ASK AI TAB -->
+      <section id="tab-ai" class="tab-panel">
+        <div class="card ai-hero">
+          <p id="lbl-ai-intro" class="subtitle"></p>
+
+          <div class="example-chips">
+            <button type="button" class="chip" data-query="What do I need for a modded Minecraft server for 30 players?">🎮 Minecraft (30 players, modded)</button>
+            <button type="button" class="chip" data-query="Self-hosted Jellyfin media server for 8 concurrent 1080p transcodes">🎬 Jellyfin Media Server</button>
+            <button type="button" class="chip" data-query="Vector database (Qdrant) for 5M embeddings with high read IOPS">🧠 Vector DB (5M vectors)</button>
+            <button type="button" class="chip" data-query="GitLab + 2 Docker CI runners for a team of 15 developers">🚀 GitLab + CI Runners</button>
+          </div>
+
+          <div class="field">
+            <label for="ai-query" id="lbl-ai-query">Describe your workload or question</label>
+            <textarea id="ai-query" rows="4"></textarea>
+          </div>
+          <button type="button" id="btn-ask-ai" class="btn btn-primary">✨ Estimate with RAG + Gemini</button>
+
+          <div id="ai-result-card" class="ai-result hidden"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

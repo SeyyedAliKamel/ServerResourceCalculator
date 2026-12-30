@@ -1,0 +1,100 @@
+[
+  {
+    "id": "small_api",
+    "name_en": "Small REST API (FastAPI + React SPA)",
+    "name_fa": "سرویس API کوچک (FastAPI + React)",
+    "description_en": "Lightweight API with a static React SPA frontend for an early-stage product.",
+    "description_fa": "سرویس سبک API همراه با فرانت‌اند استاتیک React برای محصول اولیه.",
+    "config": {
+      "project_name": "Small API App",
+      "scale_mode": "example",
+      "scale_example": "startup_saas",
+      "frontend_package": "react_vite_spa",
+      "backend_framework": "fastapi_python",
+      "offload_static_to_cdn": false,
+      "include_database": true,
+      "db_size_gb": 10.0,
+      "cache_hit_ratio": 0.3,
+      "high_io_enabled": false,
+      "gpu_enabled": false
+    }
+  },
+  {
+    "id": "medium_fullstack",
+    "name_en": "Medium E-Commerce (Next.js SSR + Node/Go)",
+    "name_fa": "فروشگاه متوسط (Next.js SSR + Node/Go)",
+    "description_en": "SEO-friendly Next.js SSR storefront paired with an API backend and relational DB.",
+    "description_fa": "فروشگاه با Next.js SSR برای سئو همراه با بک‌اند و دیتابیس رابطه‌ای.",
+    "config": {
+      "project_name": "E-Commerce Storefront",
+      "scale_mode": "example",
+      "scale_example": "medium_ecommerce",
+      "frontend_package": "nextjs_ssr",
+      "backend_framework": "nodejs_express",
+      "offload_static_to_cdn": true,
+      "include_database": true,
+      "db_size_gb": 85.0,
+      "cache_hit_ratio": 0.5,
+      "high_io_enabled": true,
+      "target_iops": 12000,
+      "target_throughput_mbps": 350,
+      "read_write_ratio": "80/20",
+      "storage_tier": "nvme_gen4",
+      "gpu_enabled": false
+    }
+  },
+  {
+    "id": "high_io_analytics",
+    "name_en": "High Read/Write Analytics & Time-Series DB",
+    "name_fa": "سرویس تحلیلی و دیتابیس با خواندن/نوشتن بالا",
+    "description_en": "Write-heavy telemetry/analytics backend requiring high NVMe IOPS and throughput.",
+    "description_fa": "بک‌اند تحلیلی با نرخ نوشتن بالا نیازمند NVMe پرسرعت و IOPS بالا.",
+    "config": {
+      "project_name": "Analytics Engine",
+      "scale_mode": "exact",
+      "daily_users": 80000,
+      "concurrent_users": 2500,
+      "rps_override": 600.0,
+      "frontend_package": "vue_spa",
+      "backend_framework": "go_gin",
+      "offload_static_to_cdn": false,
+      "include_database": true,
+      "db_size_gb": 400.0,
+      "cache_hit_ratio": 0.35,
+      "high_io_enabled": true,
+      "target_iops": 65000,
+      "target_throughput_mbps": 1800,
+      "read_write_ratio": "40/60",
+      "storage_tier": "nvme_raid10",
+      "gpu_enabled": false
+    }
+  },
+  {
+    "id": "gpu_llm_node",
+    "name_en": "GPU AI Inference Node (7B-14B LLM + Next.js)",
+    "name_fa": "نود پردازش هوش مصنوعی GPU (مدل LLM + فرانت‌اند)",
+    "description_en": "Self-hosted quantized LLM API using PyTorch/vLLM with a web chat UI.",
+    "description_fa": "سرویس میزبانی مدل زبانی با PyTorch/vLLM به همراه رابط وب.",
+    "config": {
+      "project_name": "AI Assistant Node",
+      "scale_mode": "example",
+      "scale_example": "startup_saas",
+      "frontend_package": "nextjs_ssr",
+      "backend_framework": "pytorch_vllm",
+      "offload_static_to_cdn": true,
+      "include_database": true,
+      "db_size_gb": 30.0,
+      "cache_hit_ratio": 0.2,
+      "high_io_enabled": true,
+      "target_iops": 18000,
+      "target_throughput_mbps": 800,
+      "read_write_ratio": "90/10",
+      "storage_tier": "nvme_gen4",
+      "gpu_enabled": true,
+      "gpu_workload": "llm_inference",
+      "model_billions_params": 14.0,
+      "quantization": "int4",
+      "gpu_concurrent_streams": 8
+    }
+  }
+]
