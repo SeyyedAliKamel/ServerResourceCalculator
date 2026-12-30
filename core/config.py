@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
+KAGGLE_DIR = DATA_DIR / "kaggle"
 KNOWLEDGE_DIR = DATA_DIR / "knowledge"
 SAMPLE_DATASET_PATH = DATA_DIR / "sample_cloud_trace.csv"
 

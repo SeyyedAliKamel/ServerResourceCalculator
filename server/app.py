@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from core.config import get_gemini_api_key
-from core.dataset import load_sample_dataset, parse_csv_bytes
+from core.dataset import list_builtin_datasets, load_builtin_dataset, load_sample_dataset, parse_csv_bytes
 from core.exporter import export_experiment_json, export_experiment_markdown
 from core.i18n import STRINGS
 from core.ml_pipeline import predict_all_resources, train_and_evaluate
@@ -81,9 +81,21 @@ def get_metadata() -> dict[str, Any]:
     return {
         "i18n": STRINGS,
         "gemini_configured": bool(get_gemini_api_key()),
+        "builtin_datasets": list_builtin_datasets(),
         "dataset": summary.model_dump(),
         "latest_row": _latest_row_dict(df),
     }
+
+
+@app.post("/api/dataset/select/{dataset_id}")
+def select_builtin_dataset(dataset_id: str) -> dict[str, Any]:
+    """Load one of the built-in or downloaded Kaggle datasets."""
+    df, summary = load_builtin_dataset(dataset_id)
+    _STATE["df"] = df
+    _STATE["summary"] = summary
+    _STATE["last_train"] = None
+    _STATE["last_predict"] = None
+    return {"dataset": summary.model_dump(), "latest_row": _latest_row_dict(df)}
 
 
 @app.post("/api/dataset/sample")

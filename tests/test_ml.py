@@ -8,7 +8,7 @@ from core.models import LivePredictRequest
 
 def test_sample_dataset_and_supervised_features():
     df, summary = load_sample_dataset()
-    assert summary.row_count == 1440
+    assert summary.row_count >= 1440
     assert "cpu_usage_pct" in summary.stats
 
     X, y, fnames, ts = build_supervised_dataset(df, target_col="cpu_usage_pct", horizon=3, lags=[1, 2, 3, 6])

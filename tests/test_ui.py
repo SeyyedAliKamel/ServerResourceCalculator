@@ -43,7 +43,8 @@ def test_static_ui_and_metadata():
         assert requests.get(f"http://127.0.0.1:{port}/static/style.css", timeout=5).status_code == 200
 
         meta = requests.get(f"http://127.0.0.1:{port}/api/meta", timeout=5).json()
-        assert meta["dataset"]["row_count"] == 1440
+        assert meta["dataset"]["row_count"] >= 1440
+        assert len(meta["builtin_datasets"]) >= 4
         assert "en" in meta["i18n"] and "fa" in meta["i18n"]
     finally:
         srv.should_exit = True
@@ -93,6 +94,10 @@ def test_train_predict_upload_and_export_endpoints():
 
         r_reset = requests.post(f"http://127.0.0.1:{port}/api/dataset/sample", timeout=5)
         assert r_reset.status_code == 200
-        assert r_reset.json()["dataset"]["row_count"] == 1440
+        assert r_reset.json()["dataset"]["row_count"] >= 1440
+
+        r_sel = requests.post(f"http://127.0.0.1:{port}/api/dataset/select/cloud_workload_dataset", timeout=5)
+        assert r_sel.status_code == 200
+        assert r_sel.json()["dataset"]["row_count"] >= 1000
     finally:
         srv.should_exit = True

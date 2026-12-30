@@ -13,7 +13,12 @@ TELEMETRY_COLS = ["cpu_usage_pct", "ram_usage_pct", "disk_io_mbps", "network_mbp
 
 def _extract_hours(timestamps: pd.Series) -> np.ndarray:
     """Extract fractional hour-of-day [0, 24) from timestamps or fallback to 5-min index."""
-    parsed = pd.to_datetime(timestamps, errors="coerce")
+    num_ts = pd.to_numeric(timestamps, errors="coerce")
+    if num_ts.notna().mean() > 0.8 and num_ts.median() > 1e8:
+        unit = "ms" if num_ts.median() > 1e11 else "s"
+        parsed = pd.to_datetime(num_ts, unit=unit, errors="coerce")
+    else:
+        parsed = pd.to_datetime(timestamps, errors="coerce")
     if parsed.notna().mean() > 0.6:
         hours = parsed.dt.hour.fillna(0).to_numpy(dtype=float) + parsed.dt.minute.fillna(0).to_numpy(dtype=float) / 60.0
         return hours

@@ -45,8 +45,16 @@ function applyLanguage() {
   $("app-subtitle").textContent = tr("app_subtitle");
   $("lbl-sidebar-config").textContent = tr("sidebar_config");
   $("lbl-dataset-source").textContent = tr("dataset_source");
-  $("btn-use-sample").textContent = `📊 ${tr("use_sample_btn")}`;
   $("lbl-upload-csv").textContent = tr("upload_csv_label");
+
+  const dsSelect = $("builtin-dataset");
+  if (dsSelect && state.meta.builtin_datasets) {
+    const prevDs = dsSelect.value || state.meta.builtin_datasets[0]?.id || "";
+    dsSelect.innerHTML = state.meta.builtin_datasets
+      .map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d[`name_${state.lang}`] || d.name_en)}</option>`)
+      .join("");
+    if ([...dsSelect.options].some((o) => o.value === prevDs)) dsSelect.value = prevDs;
+  }
   $("lbl-target-metric").textContent = tr("target_metric");
   $("lbl-horizon").textContent = tr("forecast_horizon");
   $("lbl-train-ratio").textContent = tr("train_ratio");
@@ -428,8 +436,9 @@ async function init() {
     $("train-ratio-val").textContent = `${$("train-ratio").value}%`;
   });
 
-  $("btn-use-sample").addEventListener("click", async () => {
-    const r = await fetch("/api/dataset/sample", { method: "POST" });
+  $("builtin-dataset").addEventListener("change", async (e) => {
+    const dsId = e.target.value;
+    const r = await fetch(`/api/dataset/select/${encodeURIComponent(dsId)}`, { method: "POST" });
     if (r.ok) {
       const payload = await r.json();
       state.dataset = payload.dataset;
