@@ -107,7 +107,8 @@ function drawLineChart(canvas, labels, seriesList, yMinOpt = null, yMaxOpt = nul
   if (!canvas || !seriesList.length || !seriesList[0].data.length) return;
   const dpr = window.devicePixelRatio || 1;
   const width = canvas.clientWidth || 720;
-  const height = Number(canvas.getAttribute("height")) || 260;
+  const height = Number(canvas.dataset.height || canvas.getAttribute("height")) || 210;
+  canvas.style.height = `${height}px`;
   canvas.width = width * dpr;
   canvas.height = height * dpr;
 
