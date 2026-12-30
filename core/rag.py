@@ -1,4 +1,4 @@
-"""Local TF-IDF RAG retriever + Gemini API structured workload estimator."""
+"""Local TF-IDF RAG retriever + Gemini API advisor for Cloud ML forecasting."""
 
 from __future__ import annotations
 
@@ -12,13 +12,13 @@ import requests
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
-from core.config import KNOWLEDGE_DIR, get_gemini_api_keys, get_gemini_model, load_presets
-from core.models import AIEstimate
+from core.config import KNOWLEDGE_DIR, get_gemini_api_keys, get_gemini_model
+from core.models import AIAdvice, LivePredictionResult, TrainResult
 
 
 @dataclass
 class KnowledgeChunk:
-    """A searchable section from local knowledge docs or presets."""
+    """A searchable section from local cloud ML knowledge docs."""
 
     source: str
     title: str
@@ -26,7 +26,7 @@ class KnowledgeChunk:
 
 
 class LocalKnowledgeIndex:
-    """Lightweight local TF-IDF index over data/knowledge/*.md and presets.json."""
+    """Lightweight local TF-IDF index over data/knowledge/*.md."""
 
     def __init__(self) -> None:
         self.chunks: list[KnowledgeChunk] = []
@@ -38,7 +38,6 @@ class LocalKnowledgeIndex:
 
     def _build_index(self) -> None:
         chunks: list[KnowledgeChunk] = []
-
         if KNOWLEDGE_DIR.exists():
             for md_path in sorted(KNOWLEDGE_DIR.glob("*.md")):
                 text = md_path.read_text(encoding="utf-8")
@@ -48,22 +47,7 @@ class LocalKnowledgeIndex:
                     if not cleaned:
                         continue
                     first_line = cleaned.splitlines()[0].lstrip("#").strip()
-                    chunks.append(
-                        KnowledgeChunk(
-                            source=md_path.name,
-                            title=first_line,
-                            content=cleaned,
-                        )
-                    )
-
-        for preset in load_presets():
-            chunks.append(
-                KnowledgeChunk(
-                    source="presets.json",
-                    title=preset["name_en"],
-                    content=f"{preset['name_en']} - {preset['description_en']} | Config: {json.dumps(preset['config'])}",
-                )
-            )
+                    chunks.append(KnowledgeChunk(source=md_path.name, title=first_line, content=cleaned))
 
         self.chunks = chunks
         if chunks:
@@ -75,14 +59,11 @@ class LocalKnowledgeIndex:
         """Return top-k matching knowledge chunks with relevance scores."""
         if not self.chunks or not query.strip() or self._word_matrix is None:
             return []
-
         q_word = self._word_vectorizer.transform([query])
         q_char = self._char_vectorizer.transform([query])
-
-        word_sims = cosine_similarity(q_word, self._word_matrix).flatten()
-        char_sims = cosine_similarity(q_char, self._char_matrix).flatten()
-        combined = 0.7 * word_sims + 0.3 * char_sims
-
+        combined = 0.7 * cosine_similarity(q_word, self._word_matrix).flatten() + 0.3 * cosine_similarity(
+            q_char, self._char_matrix
+        ).flatten()
         top_indices = np.argsort(combined)[::-1][:top_k]
         return [(self.chunks[int(idx)], float(combined[int(idx)])) for idx in top_indices if combined[int(idx)] > 0.02]
 
@@ -98,110 +79,106 @@ def get_knowledge_index() -> LocalKnowledgeIndex:
     return _INDEX
 
 
-def parse_ai_json(raw_text: str, retrieved_sources: list[str]) -> AIEstimate:
-    """Parse Gemini JSON response text into an AIEstimate model."""
+def parse_ai_json(raw_text: str, retrieved_sources: list[str]) -> AIAdvice:
+    """Parse Gemini JSON response text into an AIAdvice model."""
     cleaned = raw_text.strip()
     if cleaned.startswith("```"):
         cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
         cleaned = re.sub(r"\s*```$", "", cleaned)
 
     data: dict[str, Any] = json.loads(cleaned)
-    return AIEstimate(
-        workload_title=str(data.get("workload_title", "Custom Server Workload")),
+    return AIAdvice(
+        title=str(data.get("title", "Cloud ML Analysis")),
         summary=str(data.get("summary", "")),
-        recommended_vcpu=max(0.5, float(data.get("recommended_vcpu", 2.0))),
-        recommended_ram_gb=max(0.5, float(data.get("recommended_ram_gb", 4.0))),
-        recommended_disk_gb=max(10.0, float(data.get("recommended_disk_gb", 40.0))),
-        recommended_iops=max(200, int(data.get("recommended_iops", 3000))),
-        recommended_bandwidth_gb=max(10.0, float(data.get("recommended_bandwidth_gb", 200.0))),
-        gpu_required=bool(data.get("gpu_required", False)),
-        recommended_gpu_vram_gb=max(0.0, float(data.get("recommended_gpu_vram_gb", 0.0))),
-        suggested_platform=str(data.get("suggested_platform", "linux_vps")),
-        suggested_frontend=str(data.get("suggested_frontend", "none")),
-        suggested_backend=str(data.get("suggested_backend", "none")),
-        assumptions=[str(x) for x in data.get("assumptions", [])],
-        caveats=[str(x) for x in data.get("caveats", [])],
-        confidence=data.get("confidence", "medium") if data.get("confidence") in ("high", "medium", "low") else "medium",
-        used_llm=True,
+        scaling_action=str(data.get("scaling_action", "Monitor")),
+        key_drivers=[str(x) for x in data.get("key_drivers", [])],
+        recommendations=[str(x) for x in data.get("recommendations", [])],
         retrieved_sources=retrieved_sources,
+        used_llm=True,
     )
 
 
-def _fallback_estimate(
+def _fallback_advice(
     query: str,
     retrieved: list[tuple[KnowledgeChunk, float]],
     lang: str,
     reason: str,
-) -> AIEstimate:
-    """Return a helpful RAG-only fallback when no Gemini API key is set or API fails."""
+) -> AIAdvice:
+    """Return local RAG-only fallback when Gemini API key is missing or unavailable."""
     sources = [f"{c.source}: {c.title}" for c, _ in retrieved]
-    snippets = [c.content[:320].replace("\n", " ") + "..." for c, _ in retrieved[:2]]
+    snippets = [c.content[:280].replace("\n", " ") + "..." for c, _ in retrieved[:2]]
     if lang == "fa":
-        summary = (
-            f"پاسخ بدون تماس با Gemini (حالت جستجوی محلی RAG) — {reason}\n\n"
-            + ("\n".join(f"• {s}" for s in snippets) if snippets else "مورد مشابهی در دانش محلی یافت نشد.")
-        )
-        title = f"تخمین محلی برای: {query[:50]}"
-        caveat = "کلید Gemini API تنظیم نشده یا در دسترس نیست؛ مقادیر زیر پایه هستند و می‌توانید در ماشین‌حساب ویرایش کنید."
+        summary = f"پاسخ جستجوی محلی RAG (بدون تماس با Gemini: {reason})"
+        title = f"تحلیل محلی: {query[:50]}"
+        action = "بررسی معیارهای مدل و آستانه ۸۰٪"
     else:
-        summary = (
-            f"Local RAG fallback (Gemini unavailable: {reason}).\n\n"
-            + ("\n".join(f"• {s}" for s in snippets) if snippets else "No close local knowledge chunks matched.")
-        )
-        title = f"RAG Fallback: {query[:50]}"
-        caveat = "Set GEMINI_API_KEY in .env or the sidebar for full AI estimation."
+        summary = f"Local RAG fallback (Gemini unavailable: {reason})."
+        title = f"Local RAG Analysis: {query[:50]}"
+        action = "Inspect model RMSE/R² and 80% scaling threshold"
 
-    return AIEstimate(
-        workload_title=title,
+    return AIAdvice(
+        title=title,
         summary=summary,
-        recommended_vcpu=4.0,
-        recommended_ram_gb=8.0,
-        recommended_disk_gb=50.0,
-        recommended_iops=5000,
-        recommended_bandwidth_gb=250.0,
-        gpu_required=False,
-        recommended_gpu_vram_gb=0.0,
-        assumptions=snippets,
-        caveats=[caveat],
-        confidence="low",
-        used_llm=False,
+        scaling_action=action,
+        key_drivers=snippets,
+        recommendations=[],
         retrieved_sources=sources,
+        used_llm=False,
     )
 
 
-def estimate_with_rag(
+def ask_ml_advisor(
     query: str,
     lang: str = "en",
     api_key_override: str | None = None,
-) -> AIEstimate:
-    """Retrieve local RAG context and ask Gemini to estimate server resources as structured JSON."""
+    train_result: TrainResult | None = None,
+    live_prediction: LivePredictionResult | None = None,
+) -> AIAdvice:
+    """Retrieve RAG docs + live ML experiment context and query Gemini for structured advice."""
     index = get_knowledge_index()
     retrieved = index.search(query, top_k=4)
     sources = [f"{c.source} ({c.title})" for c, _ in retrieved]
 
     api_keys = get_gemini_api_keys(api_key_override)
     if not api_keys:
-        return _fallback_estimate(
+        return _fallback_advice(
             query,
             retrieved,
             lang,
             "GEMINI_API_KEY is not configured" if lang != "fa" else "کلید GEMINI_API_KEY تنظیم نشده است",
         )
 
-    context_block = "\n\n---\n\n".join(
-        f"[Source: {c.source} | {c.title}]\n{c.content}" for c, _ in retrieved
-    ) or "No direct local matches found; use standard server engineering benchmarks."
+    context_parts = [f"[Doc: {c.source} | {c.title}]\n{c.content}" for c, _ in retrieved]
+    if train_result:
+        summary_models = [
+            f"{m.model_id}: MAE={m.mae}, RMSE={m.rmse}, R2={m.r2}, MAPE={m.mape}%"
+            for m in train_result.models
+        ]
+        top_feats = [f"{f.feature} ({f.importance})" for f in train_result.feature_importances[:5]]
+        context_parts.append(
+            f"[Active ML Experiment]\nDataset: {train_result.dataset_name}, Target: {train_result.target_metric}, "
+            f"Horizon: {train_result.forecast_horizon}\nBest model: {train_result.best_model_id}\n"
+            f"Metrics: {'; '.join(summary_models)}\nTop features: {', '.join(top_feats)}"
+        )
+    if live_prediction:
+        context_parts.append(
+            f"[Latest Live Forecast]\nModel: {live_prediction.model_used}, Horizon: {live_prediction.forecast_horizon}\n"
+            f"Predicted CPU: {live_prediction.predicted_cpu_pct}%, RAM: {live_prediction.predicted_ram_pct}%, "
+            f"Disk I/O: {live_prediction.predicted_disk_io_mbps} MB/s, Net: {live_prediction.predicted_network_mbps} Mbps\n"
+            f"Status: {live_prediction.scaling_status}"
+        )
 
+    context_block = "\n\n---\n\n".join(context_parts)
     lang_instruction = (
-        "Write workload_title, summary, assumptions, and caveats in natural Persian (فارسی)."
+        "Write ALL fields (title, summary, scaling_action, key_drivers, recommendations) in natural academic Persian (فارسی)."
         if lang == "fa"
-        else "Write workload_title, summary, assumptions, and caveats in clear English."
+        else "Write ALL fields (title, summary, scaling_action, key_drivers, recommendations) in clear English."
     )
 
-    prompt = f"""You are a senior infrastructure capacity planner.
-Use the retrieved local reference knowledge below plus standard engineering sizing rules to estimate server resources for the user's request.
+    prompt = f"""You are an expert Cloud Infrastructure & Machine Learning researcher.
+Use the retrieved knowledge documents and active experiment telemetry below to answer the user's question accurately.
 
-Retrieved Reference Context:
+Context:
 {context_block}
 
 User Question:
@@ -211,31 +188,18 @@ Instructions:
 1. {lang_instruction}
 2. Return ONLY a valid JSON object matching this exact schema:
 {{
-  "workload_title": "string",
-  "summary": "concise explanation of sizing rationale",
-  "recommended_vcpu": number,
-  "recommended_ram_gb": number,
-  "recommended_disk_gb": number,
-  "recommended_iops": integer,
-  "recommended_bandwidth_gb": number,
-  "gpu_required": boolean,
-  "recommended_gpu_vram_gb": number,
-  "suggested_platform": "linux_vps | docker_compose | kubernetes | windows_server | managed_paas",
-  "suggested_frontend": "none | static_html_astro | react_vite_spa | vue_spa | angular_spa | nextjs_ssr | nuxt_ssr | sveltekit_ssr",
-  "suggested_backend": "none | fastapi_python | django_python | nodejs_express | go_gin | laravel_php | aspnet_core | spring_boot | pytorch_vllm",
-  "assumptions": ["string"],
-  "caveats": ["string"],
-  "confidence": "high | medium | low"
+  "title": "short concise heading",
+  "summary": "clear explanation referencing the metrics, features, or cloud trace behavior",
+  "scaling_action": "short recommended action (e.g. Scale Out / Healthy / Rightsize Down)",
+  "key_drivers": ["bullet 1", "bullet 2"],
+  "recommendations": ["bullet 1", "bullet 2"]
 }}"""
 
     model = get_gemini_model()
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {
-            "temperature": 0.2,
-            "responseMimeType": "application/json",
-        },
+        "generationConfig": {"temperature": 0.25, "responseMimeType": "application/json"},
     }
 
     last_error = "Unknown error"
@@ -251,4 +215,4 @@ Instructions:
         except Exception as exc:
             last_error = str(exc)
 
-    return _fallback_estimate(query, retrieved, lang, last_error)
+    return _fallback_advice(query, retrieved, lang, last_error)

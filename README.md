@@ -1,15 +1,14 @@
-# ServerResourceCalculator
+# پیش‌بینی مصرف منابع پردازشی در محیط‌های ابری با استفاده از یادگیری ماشین
+### Cloud Resource Consumption Prediction Using Machine Learning
 
-A lightweight Python Web UI (**FastAPI + plain HTML/CSS/JS**, no Node.js or heavy frontend frameworks) for estimating server infrastructure requirements—CPU, RAM, high-IOPS storage, bandwidth, and GPU resources—with **separate Frontend & Backend calculations**, **multi-project server aggregation**, **English / فارسی (Persian) toggle**, and a **Gemini + Local TF-IDF RAG** assistant for custom or unlisted workloads.
+A lightweight Python Web Application (**FastAPI + HTML/CSS/JS Canvas Charts**) for **predicting cloud compute resource consumption** (`CPU %`, `RAM %`, `Disk I/O`, `Network`) using **Machine Learning**, time-series feature engineering, and **Gemini + Local RAG** interpretation.
 
 ## Features
-- **Lightweight Python Web UI:** Served locally via `FastAPI` + `uvicorn` ([main.py](main.py) auto-opens your browser).
-- **Bilingual UI (English & فارسی):** Instant switch with native RTL layout when Persian is selected.
-- **Traffic & Stack Inputs:** Choose between real-world project scale examples or exact user counts, plus target platform (`Linux VPS`, `Docker`, `Kubernetes`, `Windows Server`, `Managed PaaS`), **separate Frontend packages** (`Static/Astro`, `React/Vue/Angular SPA`, `Next.js/Nuxt/SvelteKit SSR`), and **Backend frameworks** (`FastAPI`, `Django`, `Node.js`, `Go`, `Laravel`, `ASP.NET Core`, `Spring Boot`, `PyTorch/vLLM`).
-- **Multi-Project Server Toggle:** Turn on *"I want to run other projects on the server"* to add multiple projects one by one, share base OS/platform overhead once, and size cloud tiers for the combined total.
-- **High Read/Write & GPU Sizing:** Calculate IOPS/throughput storage tiers (`HDD`, `SATA SSD`, `NVMe Gen4`, `NVMe RAID-10`) and GPU VRAM/counts for LLM inference, ML training, diffusion, or video transcoding.
-- **Gemini + Local RAG:** Ask about unlisted workloads (e.g., *"What do I need for a modded Minecraft server for 30 players?"*), inspect retrieved local knowledge docs, and load/add the structured estimate directly into the calculator.
-- **Exports:** Download reports as Markdown (`.md`) or JSON (`.json`).
+- **Cloud Trace Ingestion:** Built-in realistic 5-minute cloud VM trace (`data/sample_cloud_trace.csv`, 1,440 steps) plus CSV upload with auto-detection for **Bitbrains**, **Alibaba Cluster**, **Google Cluster**, and **Azure VM** traces.
+- **Time-Series Feature Engineering:** Lag features (`lag_1`, `lag_2`, `lag_3`, `lag_6`), rolling mean & std windows, rate-of-change deltas, and cyclical hour-of-day encodings with chronological (leakage-free) train/test splitting.
+- **ML Model Training & Comparison:** Trains and evaluates **Ridge Regression**, **Random Forest Regressor**, and **HistGradientBoostingRegressor** across `MAE`, `RMSE`, `R²`, `MAPE (%)`, and training time, with **Actual vs. Predicted** Canvas charts and **Feature Importance** bars.
+- **Live Forecasting & Proactive Auto-Scaling:** Forecasts upcoming CPU, RAM, Disk I/O, and Network usage and classifies scaling status (`overload`, `healthy`, `underutilized`).
+- **Bilingual UI (فارسی / English) & Gemini RAG Advisor:** Full RTL Persian (`Vazirmatn`) and English support, Dark/Light themes, AI explanation of model metrics and forecasts, and Markdown/JSON report downloads.
 
 ## Quick Start
 
@@ -18,9 +17,10 @@ A lightweight Python Web UI (**FastAPI + plain HTML/CSS/JS**, no Node.js or heav
    python -m pip install -r requirements.txt
    ```
 
-2. Configure your Gemini API key in `.env` (already pre-configured if created, or copy `.env.example`):
+2. (Optional) Configure your Gemini API key in `.env`:
    ```powershell
    Copy-Item .env.example .env
+   # Set GEMINI_API_KEY=...
    ```
 
 3. Run the Web UI:
@@ -28,7 +28,7 @@ A lightweight Python Web UI (**FastAPI + plain HTML/CSS/JS**, no Node.js or heav
    python main.py
    ```
 
-4. Run unit & API tests:
+4. Run unit & API integration tests:
    ```powershell
    python -m pytest -v
    ```

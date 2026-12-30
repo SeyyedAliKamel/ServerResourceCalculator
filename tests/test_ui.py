@@ -1,4 +1,4 @@
-"""Live HTTP integration tests for the FastAPI server and static Web UI."""
+"""Live HTTP integration tests for the FastAPI ML server and static Web UI."""
 
 import socket
 import threading
@@ -31,75 +31,68 @@ def _run_server(port: int) -> uvicorn.Server:
     raise RuntimeError("Test server failed to start")
 
 
-def test_index_static_and_metadata_endpoints():
+def test_static_ui_and_metadata():
     port = _free_port()
     srv = _run_server(port)
     try:
         r_index = requests.get(f"http://127.0.0.1:{port}/", timeout=5)
         assert r_index.status_code == 200
-        assert "ServerResourceCalculator" in r_index.text
+        assert "Cloud Resource Consumption Predictor" in r_index.text
 
-        r_js = requests.get(f"http://127.0.0.1:{port}/static/app.js", timeout=5)
-        assert r_js.status_code == 200
+        assert requests.get(f"http://127.0.0.1:{port}/static/app.js", timeout=5).status_code == 200
+        assert requests.get(f"http://127.0.0.1:{port}/static/style.css", timeout=5).status_code == 200
 
-        r_css = requests.get(f"http://127.0.0.1:{port}/static/style.css", timeout=5)
-        assert r_css.status_code == 200
-
-        r_meta = requests.get(f"http://127.0.0.1:{port}/api/meta", timeout=5)
-        assert r_meta.status_code == 200
-        meta = r_meta.json()
-        assert "frontend_packages" in meta["benchmarks"]
+        meta = requests.get(f"http://127.0.0.1:{port}/api/meta", timeout=5).json()
+        assert meta["dataset"]["row_count"] == 1440
         assert "en" in meta["i18n"] and "fa" in meta["i18n"]
     finally:
         srv.should_exit = True
 
 
-def test_calculate_multi_project_and_exports():
+def test_train_predict_upload_and_export_endpoints():
     port = _free_port()
     srv = _run_server(port)
     try:
-        payload = {
-            "server_config": {
-                "platform": "docker_compose",
-                "headroom_percent": 25.0,
-                "ha_redundancy": "none",
-                "db_replication_multiplier": 1.0,
-            },
-            "projects": [
-                {
-                    "project_name": "Landing SSR",
-                    "scale_mode": "example",
-                    "scale_example": "startup_saas",
-                    "frontend_package": "nextjs_ssr",
-                    "backend_framework": "none",
-                    "include_database": False,
-                },
-                {
-                    "project_name": "Core API",
-                    "scale_mode": "example",
-                    "scale_example": "startup_saas",
-                    "frontend_package": "none",
-                    "backend_framework": "fastapi_python",
-                    "include_database": True,
-                },
-            ],
-            "lang": "fa",
-        }
+        r_train = requests.post(
+            f"http://127.0.0.1:{port}/api/train",
+            json={"target_metric": "cpu_usage_pct", "forecast_horizon": 1, "train_ratio": 0.8},
+            timeout=15,
+        )
+        assert r_train.status_code == 200
+        tr_data = r_train.json()
+        assert len(tr_data["models"]) == 3
 
-        r_calc = requests.post(f"http://127.0.0.1:{port}/api/calculate", json=payload, timeout=5)
-        assert r_calc.status_code == 200
-        data = r_calc.json()
-        assert len(data["projects"]) == 2
-        assert data["projects"][0]["frontend"]["ram_gb"] > 0
-        assert data["projects"][0]["backend"]["ram_gb"] == 0
-        assert data["projects"][1]["backend"]["ram_gb"] > 0
+        r_pred = requests.post(
+            f"http://127.0.0.1:{port}/api/predict",
+            json={"cpu_usage_pct": 55.0, "ram_usage_pct": 60.0, "model_id": "hist_gb"},
+            timeout=15,
+        )
+        assert r_pred.status_code == 200
+        assert "predicted_cpu_pct" in r_pred.json()
 
-        r_md = requests.post(f"http://127.0.0.1:{port}/api/export/markdown", json=payload, timeout=5)
+        r_md = requests.get(f"http://127.0.0.1:{port}/api/export/markdown?lang=fa", timeout=5)
         assert r_md.status_code == 200
-        assert "گزارش محاسبه منابع سرور" in r_md.text
+        assert "گزارش پیش‌بینی مصرف منابع پردازشی" in r_md.text
 
-        r_js = requests.post(f"http://127.0.0.1:{port}/api/export/json", json=payload, timeout=5)
+        r_js = requests.get(f"http://127.0.0.1:{port}/api/export/json", timeout=5)
         assert r_js.status_code == 200
-        assert '"recommended_vcpu_int"' in r_js.text
+        assert '"training_comparison"' in r_js.text
+
+        # Test CSV upload endpoint then reset back to sample
+        csv_bytes = (
+            "timestamp,cpu_usage_pct,ram_usage_pct\n"
+            + "\n".join(f"2026-12-01T00:{i:02d}:00,{30 + (i % 35)},{45 + (i % 20)}" for i in range(55))
+        ).encode("utf-8")
+        r_up = requests.post(
+            f"http://127.0.0.1:{port}/api/dataset/upload",
+            files={"file": ("custom_trace.csv", csv_bytes, "text/csv")},
+            timeout=10,
+        )
+        assert r_up.status_code == 200
+        assert r_up.json()["dataset"]["row_count"] == 55
+
+        r_reset = requests.post(f"http://127.0.0.1:{port}/api/dataset/sample", timeout=5)
+        assert r_reset.status_code == 200
+        assert r_reset.json()["dataset"]["row_count"] == 1440
     finally:
         srv.should_exit = True

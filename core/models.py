@@ -1,4 +1,4 @@
-"""Pydantic data models for ServerResourceCalculator."""
+"""Pydantic schemas for Cloud Resource Consumption Prediction."""
 
 from __future__ import annotations
 
@@ -6,148 +6,110 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 
-class ProjectSpec(BaseModel):
-    """Configuration for a single project/workload running on the server."""
+class MetricStats(BaseModel):
+    """Summary statistics for one telemetry column."""
 
-    project_name: str = Field(default="Main Project", min_length=1, max_length=120)
-    scale_mode: Literal["example", "exact"] = "example"
-    scale_example: str = "startup_saas"
-
-    # Exact traffic inputs (used when scale_mode == "exact")
-    daily_users: int = Field(default=5000, ge=0)
-    concurrent_users: int = Field(default=150, ge=0)
-    rps_override: Optional[float] = Field(default=None, ge=0.0)
-
-    # Separate Frontend & Backend stacks
-    frontend_package: str = "react_vite_spa"
-    offload_static_to_cdn: bool = False
-    include_build_spike: bool = False
-    backend_framework: str = "fastapi_python"
-
-    # Database & caching
-    include_database: bool = True
-    db_size_gb: float = Field(default=12.0, ge=0.0)
-    cache_hit_ratio: float = Field(default=0.3, ge=0.0, le=0.95)
-
-    # High Read/Write (I/O) workload
-    high_io_enabled: bool = False
-    target_iops: int = Field(default=5000, ge=0)
-    target_throughput_mbps: int = Field(default=250, ge=0)
-    read_write_ratio: str = "70/30"
-    storage_tier: str = "nvme_gen4"
-    storage_replication_factor: float = Field(default=1.0, ge=1.0, le=4.0)
-
-    # GPU-dependent processes
-    gpu_enabled: bool = False
-    gpu_workload: str = "llm_inference"
-    model_billions_params: float = Field(default=7.0, ge=0.1)
-    quantization: Literal["fp16", "int8", "int4"] = "int4"
-    gpu_concurrent_streams: int = Field(default=4, ge=1)
-
-    # Optional explicit resource requirements (e.g., imported from Gemini RAG for custom servers)
-    custom_vcpu: float = Field(default=0.0, ge=0.0)
-    custom_ram_gb: float = Field(default=0.0, ge=0.0)
-    custom_disk_gb: float = Field(default=0.0, ge=0.0)
-    custom_iops: int = Field(default=0, ge=0)
-    custom_bandwidth_gb: float = Field(default=0.0, ge=0.0)
-    custom_gpu_vram_gb: float = Field(default=0.0, ge=0.0)
-    notes: str = ""
+    min: float
+    mean: float
+    max: float
+    std: float
 
 
-class ServerConfig(BaseModel):
-    """Server-level platform, redundancy, and headroom configuration."""
+class DatasetSummary(BaseModel):
+    """Metadata and preview series for the active cloud telemetry dataset."""
 
-    platform: str = "linux_vps"
-    headroom_percent: float = Field(default=25.0, ge=0.0, le=200.0)
-    ha_redundancy: Literal["none", "n_plus_1", "active_active"] = "none"
-    db_replication_multiplier: float = Field(default=1.0, ge=1.0, le=4.0)
-
-
-class ComponentBreakdown(BaseModel):
-    """Resource breakdown for an individual subsystem (Frontend, Backend, DB/IOPS, GPU, Custom)."""
-
-    vcpu: float = 0.0
-    ram_gb: float = 0.0
-    disk_gb: float = 0.0
-    iops: int = 0
-    throughput_mbps: int = 0
-    monthly_bandwidth_gb: float = 0.0
-    gpu_vram_gb: float = 0.0
-    gpu_count: int = 0
-    recommended_gpu_model: Optional[str] = None
-    recommended_storage_tier: Optional[str] = None
+    dataset_name: str
+    row_count: int
+    raw_columns: list[str]
+    detected_mapping: dict[str, Optional[str]]
+    stats: dict[str, MetricStats]
+    preview_timestamps: list[str]
+    preview_series: dict[str, list[float]]
 
 
-class ProjectCalculation(BaseModel):
-    """Calculated resources for one project with separate Frontend & Backend breakdown."""
+class TrainRequest(BaseModel):
+    """Parameters for training and comparing ML models."""
 
-    project_name: str
-    effective_daily_users: int
-    effective_concurrent_users: int
-    effective_rps: float
-    frontend: ComponentBreakdown
-    backend: ComponentBreakdown
-    database_io: ComponentBreakdown
-    gpu: ComponentBreakdown
-    custom: ComponentBreakdown
-    subtotal: ComponentBreakdown
-    build_ram_spike_gb: float = 0.0
-    warnings: list[str] = Field(default_factory=list)
+    target_metric: Literal["cpu_usage_pct", "ram_usage_pct", "disk_io_mbps", "network_mbps"] = "cpu_usage_pct"
+    forecast_horizon: int = Field(default=1, ge=1, le=24)
+    train_ratio: float = Field(default=0.8, ge=0.5, le=0.95)
+    lags: list[int] = Field(default_factory=lambda: [1, 2, 3, 6])
 
 
-class TierRecommendation(BaseModel):
-    """A matched VPS/cloud or GPU tier recommendation."""
+class ModelMetrics(BaseModel):
+    """Evaluation metrics for a single trained ML model."""
 
-    id: str
-    provider: str
+    model_id: str
     name_en: str
     name_fa: str
-    vcpu: int
-    ram_gb: int
-    disk_gb: int
-    max_iops: int
-    bandwidth_tb: float
-    gpu_count: int
-    gpu_vram_gb: int
-    gpu_name: Optional[str] = None
-    node_count: int = 1
-    fit_score: float = 0.0
+    mae: float
+    rmse: float
+    r2: float
+    mape: float
+    train_time_ms: float
+    is_best: bool = False
 
 
-class ServerCalculationResult(BaseModel):
-    """Full server sizing result supporting single or multiple projects."""
+class FeatureImportanceItem(BaseModel):
+    """Normalized feature importance score."""
 
-    server_config: ServerConfig
-    platform_overhead: ComponentBreakdown
-    projects: list[ProjectCalculation]
-    raw_combined: ComponentBreakdown
-    recommended: ComponentBreakdown
-    recommended_vcpu_int: int
-    recommended_ram_gb_int: int
-    recommended_disk_gb_int: int
-    node_count: int
-    recommended_storage_tier: str
-    recommended_tiers: list[TierRecommendation] = Field(default_factory=list)
-    warnings: list[str] = Field(default_factory=list)
+    feature: str
+    importance: float
 
 
-class AIEstimate(BaseModel):
-    """Structured workload estimate returned by Gemini + local RAG."""
+class TrainResult(BaseModel):
+    """Full training comparison result with test-set predictions and feature importances."""
 
-    workload_title: str
+    dataset_name: str
+    target_metric: str
+    forecast_horizon: int
+    train_rows: int
+    test_rows: int
+    best_model_id: str
+    models: list[ModelMetrics]
+    test_timestamps: list[str]
+    actual_series: list[float]
+    predicted_series_by_model: dict[str, list[float]]
+    feature_importances: list[FeatureImportanceItem]
+
+
+class LivePredictRequest(BaseModel):
+    """Current telemetry inputs for forecasting next-horizon resource consumption."""
+
+    cpu_usage_pct: float = Field(default=48.0, ge=0.0, le=100.0)
+    ram_usage_pct: float = Field(default=56.0, ge=0.0, le=100.0)
+    disk_io_mbps: float = Field(default=140.0, ge=0.0)
+    network_mbps: float = Field(default=280.0, ge=0.0)
+    active_requests: float = Field(default=420.0, ge=0.0)
+    hour_of_day: int = Field(default=14, ge=0, le=23)
+    cpu_trend_delta: float = Field(default=3.0, ge=-50.0, le=50.0)
+    ram_trend_delta: float = Field(default=1.5, ge=-50.0, le=50.0)
+    forecast_horizon: int = Field(default=1, ge=1, le=24)
+    model_id: Literal["ridge", "random_forest", "hist_gb"] = "hist_gb"
+
+
+class LivePredictionResult(BaseModel):
+    """Predicted resource utilization and auto-scaling recommendation."""
+
+    model_used: str
+    forecast_horizon: int
+    predicted_cpu_pct: float
+    predicted_ram_pct: float
+    predicted_disk_io_mbps: float
+    predicted_network_mbps: float
+    scaling_status: Literal["overload", "healthy", "underutilized"]
+    bottleneck_resource: Optional[str] = None
+    recommendation_en: str
+    recommendation_fa: str
+
+
+class AIAdvice(BaseModel):
+    """Structured explanation/advice returned by Gemini + local RAG."""
+
+    title: str
     summary: str
-    recommended_vcpu: float = Field(ge=0.0)
-    recommended_ram_gb: float = Field(ge=0.0)
-    recommended_disk_gb: float = Field(ge=0.0)
-    recommended_iops: int = Field(default=3000, ge=0)
-    recommended_bandwidth_gb: float = Field(default=100.0, ge=0.0)
-    gpu_required: bool = False
-    recommended_gpu_vram_gb: float = Field(default=0.0, ge=0.0)
-    suggested_platform: str = "linux_vps"
-    suggested_frontend: str = "none"
-    suggested_backend: str = "none"
-    assumptions: list[str] = Field(default_factory=list)
-    caveats: list[str] = Field(default_factory=list)
-    confidence: Literal["high", "medium", "low"] = "medium"
-    used_llm: bool = True
+    scaling_action: str
+    key_drivers: list[str] = Field(default_factory=list)
+    recommendations: list[str] = Field(default_factory=list)
     retrieved_sources: list[str] = Field(default_factory=list)
+    used_llm: bool = True
